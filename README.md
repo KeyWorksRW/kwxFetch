@@ -21,8 +21,12 @@ CMake 3.15+ decompresses `.tar.xz` natively on Windows, Linux, and macOS — no 
 |---|---|---|
 | `wx-3.4-latest` | wxWidgets `3.4` branch (stable) | Rechecked monthly; rebuilt only when `wxRELEASE_NUMBER` increments |
 | `wx-dev-latest` | wxWidgets `master` branch | Every Saturday |
-| `latest-interface` | wxWidgets `master` Doxygen interface headers | Every Saturday |
+| `interface-3.4-latest` | wxWidgets `3.4` Doxygen interface headers | Monthly, with `wx-3.4-latest` |
+| `interface-dev-latest` | wxWidgets `master` Doxygen interface headers | Every Saturday, with `wx-dev-latest` |
 | `wx-3.2-latest` | wxWidgets `3.2` branch | **Frozen** — 3.2 is no longer updated upstream; recreated only by manual workflow |
+
+> The former single `latest-interface` tag is superseded by the two
+> branch-specific tags above and is no longer updated.
 
 ### Frozen 3.2 line
 

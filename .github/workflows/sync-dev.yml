@@ -2,8 +2,8 @@ name: wxWidgets Sync (dev weekly, stable monthly)
 
 on:
   schedule:
-    - cron: '0 8 * * 6'  # Saturday 8am UTC — dev + interface
-    - cron: '0 8 1 * *'  # 1st of each month, 8am UTC — stable recheck
+    - cron: '0 8 * * 6'  # Saturday 8am UTC — dev + interface-dev
+    - cron: '0 8 1 * *'  # 1st of each month, 8am UTC — stable + interface-3.4
   workflow_dispatch:
 
 jobs:
@@ -22,6 +22,15 @@ jobs:
             mode: full
             cron: '0 8 1 * *'
 
+          # Interface headers for the stable branch, updated on the same
+          # monthly schedule as wx-3.4-latest.
+          - name: interface-3.4
+            wx_branch: "3.4"
+            release_tag: "interface-3.4-latest"
+            always_build: true
+            mode: interface
+            cron: '0 8 1 * *'
+
           - name: dev
             wx_branch: "master"
             release_tag: "wx-dev-latest"
@@ -29,9 +38,11 @@ jobs:
             mode: full
             cron: '0 8 * * 6'
 
-          - name: interface
+          # Interface headers for master, updated on the same weekly schedule
+          # as wx-dev-latest.
+          - name: interface-dev
             wx_branch: "master"
-            release_tag: "latest-interface"
+            release_tag: "interface-dev-latest"
             always_build: true
             mode: interface
             cron: '0 8 * * 6'
@@ -50,7 +61,8 @@ jobs:
         id: check
         run: |
           # Scheduled runs fire for every leg; only run the leg whose cron
-          # triggered this run (stable = monthly, dev/interface = weekly).
+          # triggered this run (stable/interface-3.4 = monthly,
+          # dev/interface-dev = weekly).
           if [[ "${{ github.event_name }}" == "schedule" && \
                 "${{ github.event.schedule }}" != "${{ matrix.cron }}" ]]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
@@ -148,7 +160,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TITLE="wxWidgets ${{ steps.upstream.outputs.version }} (${{ matrix.name }}) — ${{ steps.date.outputs.today }}"
-          NOTES=$(printf 'version=${{ steps.upstream.outputs.version }}\nSynced from wxWidgets ${{ matrix.wx_branch }} on ${{ steps.date.outputs.today }}.')
+          KIND="${{ matrix.mode == 'interface' && 'Interface headers' || 'Full source' }}"
+          NOTES=$(printf 'version=%s\n%s synced from wxWidgets %s on %s.' \
+            "${{ steps.upstream.outputs.version }}" "$KIND" "${{ matrix.wx_branch }}" "${{ steps.date.outputs.today }}")
           TAG="${{ matrix.release_tag }}"
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --prerelease
