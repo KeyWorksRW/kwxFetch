@@ -1,0 +1,112 @@
+name: Sync wxWidgets 3.2 (frozen, manual only)
+
+# wxWidgets 3.4 is now the maintained stable branch, so the 3.2 artifact is
+# frozen. This workflow exists only to (re)build the `wx-3.2-latest` release
+# on demand — it has no schedule and never runs automatically.
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Rebuild even if the published artifact already matches the upstream 3.2 branch'
+        type: boolean
+        default: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get upstream version
+        id: upstream
+        run: |
+          VERSION=$(curl -sS "https://raw.githubusercontent.com/wxWidgets/wxWidgets/3.2/include/wx/version.h" \
+            | grep -E '#define wx(MAJOR_VERSION|MINOR_VERSION|RELEASE_NUMBER) ' \
+            | awk '{print $3}' | paste -sd '.')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Upstream 3.2: $VERSION"
+
+      - name: Check if rebuild needed
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          CURRENT=$(gh release view wx-3.2-latest --json body -q '.body' 2>/dev/null \
+            | grep -oP 'version=\K[\d.]+' || echo "none")
+          echo "Published version: $CURRENT"
+
+          if [[ "$FORCE" != "true" && "$CURRENT" == "${{ steps.upstream.outputs.version }}" ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::wx-3.2-latest already matches upstream 3.2 ($CURRENT); nothing to do. Re-run with force=true to repackage anyway."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "Building 3.2: $CURRENT -> ${{ steps.upstream.outputs.version }}"
+          fi
+
+      - name: Checkout kwxFetch
+        if: steps.check.outputs.skip != 'true'
+        uses: actions/checkout@v6
+
+      - name: Setup Python
+        if: steps.check.outputs.skip != 'true'
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+
+      - name: Clone wxWidgets (shallow + submodules)
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          git clone --depth 1 --recurse-submodules --shallow-submodules \
+            -b 3.2 \
+            https://github.com/wxWidgets/wxWidgets.git /tmp/wxWidgets
+
+      - name: Run sync script
+        if: steps.check.outputs.skip != 'true'
+        run: python maintain/sync_wxwidgets.py --source /tmp/wxWidgets --dest .
+
+      - name: Install build dependencies
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libgl1-mesa-dev
+
+      - name: Configure wxWidgets
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          cmake -B /tmp/wxbuild -S . -G Ninja \
+            -DwxBUILD_SHARED=OFF \
+            -DwxBUILD_SAMPLES=OFF \
+            -DwxBUILD_TESTS=OFF \
+            -DwxBUILD_DEMOS=OFF \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build wxWidgets core
+        if: steps.check.outputs.skip != 'true'
+        run: ninja -C /tmp/wxbuild wxbase wxcore
+
+      - name: Get current date
+        if: steps.check.outputs.skip != 'true'
+        id: date
+        run: echo "today=$(date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Create source archive
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          tar -cJf /tmp/kwxFetch-source.tar.xz \
+            CMakeLists.txt setup.h.in version-script.in \
+            wx-config-inplace.in wx-config.in \
+            3rdparty/ art/ build/ include/ src/ utils/
+
+      - name: Publish release
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TITLE="wxWidgets ${{ steps.upstream.outputs.version }} (3.2 frozen) — ${{ steps.date.outputs.today }}"
+          NOTES=$(printf 'version=${{ steps.upstream.outputs.version }}\nSynced from wxWidgets 3.2 on ${{ steps.date.outputs.today }}. Branch frozen; not updated upstream.')
+          TAG="wx-3.2-latest"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --prerelease
+            gh release upload "$TAG" /tmp/kwxFetch-source.tar.xz --clobber
+          else
+            gh release create "$TAG" --title "$TITLE" --notes "$NOTES" --prerelease /tmp/kwxFetch-source.tar.xz
+          fi

@@ -1,8 +1,9 @@
-name: Weekly wxWidgets Sync
+name: wxWidgets Sync (dev weekly, stable monthly)
 
 on:
   schedule:
-    - cron: '0 8 * * 6'  # Saturday 8am UTC
+    - cron: '0 8 * * 6'  # Saturday 8am UTC — dev + interface
+    - cron: '0 8 1 * *'  # 1st of each month, 8am UTC — stable recheck
   workflow_dispatch:
 
 jobs:
@@ -12,23 +13,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Stable: rebuilt only when wxRELEASE_NUMBER increments, and only
+          # rechecked once a month (see the monthly cron below).
           - name: stable
-            wx_branch: "3.2"
-            release_tag: "wx-3.2-latest"
+            wx_branch: "3.4"
+            release_tag: "wx-3.4-latest"
             always_build: false
             mode: full
+            cron: '0 8 1 * *'
 
           - name: dev
             wx_branch: "master"
             release_tag: "wx-dev-latest"
             always_build: true
             mode: full
+            cron: '0 8 * * 6'
 
           - name: interface
             wx_branch: "master"
             release_tag: "latest-interface"
             always_build: true
             mode: interface
+            cron: '0 8 * * 6'
 
     steps:
       - name: Get upstream version
@@ -43,6 +49,15 @@ jobs:
       - name: Check if rebuild needed
         id: check
         run: |
+          # Scheduled runs fire for every leg; only run the leg whose cron
+          # triggered this run (stable = monthly, dev/interface = weekly).
+          if [[ "${{ github.event_name }}" == "schedule" && \
+                "${{ github.event.schedule }}" != "${{ matrix.cron }}" ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Skipping ${{ matrix.name }}: not this leg's scheduled run"
+            exit 0
+          fi
+
           CURRENT=$(gh release view "${{ matrix.release_tag }}" --json body -q '.body' 2>/dev/null \
             | grep -oP 'version=\K[\d.]+' || echo "none")
           echo "Published version: $CURRENT"
@@ -147,6 +162,8 @@ jobs:
   # built-in token counts as repository activity and resets that timer, while
   # (unlike GITHUB_TOKEN pushes to branches) it does not trigger further runs.
   keepalive:
+    # Only the weekly run needs to reset the clock; skip the monthly one.
+    if: github.event.schedule != '0 8 1 * *'
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -14,19 +14,41 @@ Submodules are pre-inlined, eliminating the need for recursive submodule fetches
 
 ## Releases
 
-Two release archives are published automatically each Saturday as `.tar.xz` files.
+Release archives are published as `.tar.xz` files.
 CMake 3.15+ decompresses `.tar.xz` natively on Windows, Linux, and macOS — no system tools required.
 
-| Release tag | Tracks | Rebuild |   |
-|---|---|---|---|
-| `wx-3.2-latest` | wxWidgets `3.2` branch (stable) | Only when `wxRELEASE_NUMBER` increments | ~6-month cadence |
-| `wx-dev-latest` | wxWidgets `master` branch | Every Saturday | Bleeding edge |
+| Release tag | Tracks | Rebuild |
+|---|---|---|
+| `wx-3.4-latest` | wxWidgets `3.4` branch (stable) | Rechecked monthly; rebuilt only when `wxRELEASE_NUMBER` increments |
+| `wx-dev-latest` | wxWidgets `master` branch | Every Saturday |
+| `latest-interface` | wxWidgets `master` Doxygen interface headers | Every Saturday |
+| `wx-3.2-latest` | wxWidgets `3.2` branch | **Frozen** — 3.2 is no longer updated upstream; recreated only by manual workflow |
+
+### Frozen 3.2 line
+
+wxWidgets 3.4 is the maintained stable branch, so 3.2 no longer receives upstream
+fixes and `wx-3.2-latest` is frozen at its final 3.2 release. The existing artifact
+remains published and usable, so most consumers need to do nothing. Regenerating it
+is a deliberate, manual action: run the `Sync wxWidgets 3.2 (frozen, manual only)`
+workflow from the Actions tab. It has no schedule, and it no-ops when the published
+artifact already matches the upstream `3.2` branch unless `force` is checked.
 
 ## Usage
 
 Replace `KeyWorksRW` with your actual org/username if forked.
 
-### Stable (3.2.x)
+### Stable (3.4.x)
+
+```cmake
+FetchContent_Declare(
+    wxWidgets
+    URL https://github.com/KeyWorksRW/kwxFetch/releases/download/wx-3.4-latest/kwxFetch-source.tar.xz
+)
+
+FetchContent_MakeAvailable(wxWidgets)
+```
+
+### Frozen (3.2.x)
 
 ```cmake
 FetchContent_Declare(
